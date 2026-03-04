@@ -1,36 +1,61 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Engineering Impact Dashboard (PostHog/posthog)
 
-## Getting Started
+Single-page, auditable dashboard for ranking the top 5 engineers by impact over the last 90 days.
 
-First, run the development server:
+## Setup
+
+1. Install dependencies:
+```bash
+npm install
+```
+2. Configure environment variables:
+```bash
+cp .env.example .env.local
+```
+3. Set `GITHUB_TOKEN` in `.env.local`.
+
+## Run
 
 ```bash
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open [http://localhost:3000](http://localhost:3000).
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Generate snapshot
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+`GITHUB_TOKEN` is required.
 
-## Learn More
+```bash
+npm run snapshot
+```
 
-To learn more about Next.js, take a look at the following resources:
+This generates `data/impact-cache.snapshot.json` using GitHub REST data and the existing scoring pipeline.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## API
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+- Endpoint: `GET /api/impact`
+- Force refresh: `GET /api/impact?refresh=1`
+- Cache behavior:
+  - in-memory TTL cache (`IMPACT_TTL_MINUTES`, default `30`)
+  - preflight budget gate (`IMPACT_MIN_REFRESH_REMAINING`, default `500`)
+  - stale cache fallback on refresh failures
+  - snapshot fallback from `data/impact-cache.snapshot.json` when no live cache exists
 
-## Deploy on Vercel
+## Verification
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+```bash
+npm run lint
+npm test
+npm run build
+```
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+## Scoring summary
+
+- Delivery, Leverage, Quality pillars with weights `0.5 / 0.3 / 0.2`
+- Log normalization with robust fallback:
+  - normalize each pillar by `log1p(raw) / log1p(maxRaw)`
+  - if `maxRaw == 0`, normalized score is `0`
+- Balance factor penalizes one-dimensional profiles
+- Self-reviews are excluded from leverage scoring
+- Review pagination is capped at 100 reviews per PR and disclosed in metadata
